@@ -45,12 +45,11 @@ def crc16(data: bytes) -> int:
     Stretch goal (optional, after everything else works): write it yourself
     with a loop and XOR, using Ben Eater's CRC video. The test checks it either way.
     """
-    raise NotImplementedError
+    return binascii.crc_hqx(data, 0xFFFF)
 
 
 def build_packet(p: Packet) -> bytes:
     """Turn a Packet into the bytes that go over the air.
-
     TODO:
       1. If p.payload is longer than MAX_PAYLOAD, raise ValueError.
       2. Pack the 8 header numbers with struct.pack(HEADER_FORMAT, ...).
@@ -58,20 +57,21 @@ def build_packet(p: Packet) -> bytes:
       3. body = header + payload
       4. Return body + the CRC of body packed as 2 bytes:  struct.pack(">H", crc16(body))
     """
-    raise NotImplementedError
-
-
+    if len(p.payload)>MAX_PAYLOAD:
+        raise ValueError
+    header=struct.pack(HEADER_FORMAT,VERSION,p.src, p.dst, p.ptype, p.msg_id, p.frag_idx, p.frag_total, len(p.payload))
+    body=header+p.payload
+    return body + struct.pack(">H",crc16(body))
 def parse_packet(raw: bytes, check_crc: bool = True):
-    """Turn received bytes back into a Packet, or return None if it's damaged.
-
-    TODO:
-      1. If raw is shorter than HEADER_SIZE + CRC_SIZE, return None.
-      2. Split it: body = everything except the last 2 bytes, crc_bytes = the last 2.
-      3. If check_crc is True and struct.unpack(">H", crc_bytes)[0] != crc16(body),
-         return None.   <-- this one line is the whole point of the CRC
-      4. Unpack the first HEADER_SIZE bytes of body with struct.unpack(HEADER_FORMAT, ...).
-      5. payload = the rest of body.
-      6. If version != VERSION or payload_len != len(payload), return None.
-      7. Return a Packet (note: Packet has no version or length field).
-    """
-    raise NotImplementedError
+    if len(raw)<HEADER_SIZE+CRC_SIZE:
+      return None
+    body=raw[:-CRC_SIZE]
+    crc_bytes=raw[-CRC_SIZE:]
+    if check_crc and struct.unpack(">H", crc_bytes)[0] != crc16(body):
+        return None  
+    version, src, dst, ptype, msg_id, frag_idx, frag_total, length = \
+    struct.unpack(HEADER_FORMAT, body[:HEADER_SIZE])
+    payload=body[HEADER_SIZE:]
+    if version!=VERSION or length!=len(payload):
+        return None
+    return Packet(src, dst, ptype, msg_id, frag_idx, frag_total, payload)

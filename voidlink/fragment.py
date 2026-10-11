@@ -24,6 +24,17 @@ def fragment(text: str) -> list[bytes]:
          Hint: a list comprehension over range(0, len(data), MAX_PAYLOAD)
       4. If there are more than MAX_FRAGMENTS pieces, raise ValueError.
     """
+    data=text.encode("utf-8")
+    if len(data)==0:
+        return [b""]
+    chunks=[]
+    for i in range(0,len(data),MAX_PAYLOAD):
+        chunks.append(data[i:i+MAX_PAYLOAD])
+    if len(chunks)>MAX_FRAGMENTS:
+        raise ValueError("Message too long")
+    return chunks
+
+        
     raise NotImplementedError
 
 
@@ -40,4 +51,9 @@ def reassemble(pieces: dict[int, bytes], total: int):
     Why join the BYTES first and decode after? A Hindi letter is 3 bytes in
     UTF-8, and a fragment boundary can land in the middle of one.
     """
+    for i in range(total):
+        if i not in pieces:
+            return None
+    data=b''.join(pieces[i] for i in range(total))
+    return data.decode("utf-8", errors="replace") 
     raise NotImplementedError
