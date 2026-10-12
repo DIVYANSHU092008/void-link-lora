@@ -79,7 +79,19 @@ class Receiver:
                                         mask.to_bytes(2, "big")))
              Note the ACK goes FROM us (node_id) TO the sender (src).
         """
-        raise NotImplementedError
+        key=(src,msg_id)
+        if key in self.done:
+            total=self.done[key]
+            mask = (1<<total)-1
+        else:
+            buf=self.partial.get(key,{"total":0,"pieces":{}})
+            total=buf["total"]
+            mask=0
+            for i in buf["pieces"]:
+                mask |= 1<<i
+        payload=mask.to_bytes(2,"big")
+        return build_packet(Packet(self.node_id, src, TYPE_ACK, msg_id, 0, total,payload)) 
+               
 
 
 def send_message(text: str, msg_id: int, forward, backward, receiver: Receiver,
