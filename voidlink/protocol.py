@@ -40,6 +40,29 @@ class Receiver:
              set self.done[key] = the total, and delete self.partial[key].
           8. Return True.
         """
+        p=parse_packet(raw,check_crc=self.check_crc)
+        if p==None:
+            self.rejected+=1
+            return False
+        if p.dst!=self.node_id or p.ptype!=TYPE_DATA:
+            return False
+        if not (1 <= p.frag_total <= MAX_FRAGMENTS and p.frag_idx < p.frag_total):
+            self.rejected += 1
+            return False
+        key=(p.src,p.msg_id)
+        if key in self.done:
+            return True
+        buf=self.partial.setdefault(key,{"total":p.frag_total,"pieces":{}})
+        if buf["total"]!=p.frag_total:
+            self.rejected+=1
+            return False
+        buf["pieces"][p.frag_idx]=p.payload
+        text=reassemble(buf["pieces"],buf["total"])
+        if text is not None:
+            self.inbox.append((p.src,p.msg_id,text))
+            self.done[key]=buf["total"]
+            del self.partial[key]
+        return True
         raise NotImplementedError
 
     def make_ack(self, src: int, msg_id: int) -> bytes:
