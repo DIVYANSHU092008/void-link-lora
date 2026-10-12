@@ -95,8 +95,7 @@ class Receiver:
 
 
 def send_message(text: str, msg_id: int, forward, backward, receiver: Receiver,
-                 src: int = 1, dst: int = 2, max_retries: int = 3,
-                 check_crc: bool = True) -> dict:
+                 src: int = 1, dst: int = 2, max_retries: int= 3, check_crc: bool = True) -> dict:
     """Node A: send `text` until a full ACK comes back, resending only missing fragments.
 
     `forward` (A->B) and `backward` (B->A) are channels: channel.transmit(raw)
@@ -125,4 +124,35 @@ def send_message(text: str, msg_id: int, forward, backward, receiver: Receiver,
            f. If pending is empty: return {"confirmed": True, "rounds": round_no}
       5. After the loop: return {"confirmed": False, "rounds": max_retries + 1}
     """
-    raise NotImplementedError
+    chunks=fragment(text)
+    total=len(chunks)
+    packets=[]
+    for i in range(total):
+        packets.append(build_packet(Packet(src,dst,TYPE_DATA,msg_id,i,total,chunks[i])))
+    pending=set(range(total))
+    for round_no in range(1,max_retries+2):
+        heard=False
+        for i in sorted(pending):
+            arrived=forward.transmit(packets[i])
+            if arrived is not None and receiver.on_packet(arrived):
+               heard=True
+        if not heard:
+         continue
+        reply=backward.transmit(receiver.make_ack(src,msg_id))
+        if reply is None:
+         continue
+        ack=parse_packet(reply,check_crc=check_crc)
+        if ack is None or ack.ptype!=TYPE_ACK or ack.msg_id !=msg_id:
+         continue
+        mask=int.from_bytes(ack.payload,"big")
+        pending=set()
+        for i in range(total):
+         if not (mask>>i) & 1:
+               pending.add(i)
+        if not pending:
+         return {"confirmed":True,"rounds":round_no}
+    
+    return {"confirmed":False,"rounds":max_retries+1}
+
+
+
